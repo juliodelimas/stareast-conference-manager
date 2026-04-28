@@ -18,6 +18,11 @@ const PORT = process.env.PORT || 3002;
 app.use(cors());
 app.use(express.json());
 
+// Health check endpoint for CI/CD readiness checks
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 // Swagger UI
 const swaggerFile = path.join(__dirname, '..', 'swagger.yaml');
 const swaggerDocument = yaml.load(fs.readFileSync(swaggerFile, 'utf8'));
@@ -43,9 +48,11 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`STAREast Conference Manager API running on http://localhost:${PORT}`);
-  console.log(`Swagger UI available at http://localhost:${PORT}/api/docs`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`STAREast Conference Manager API running on http://localhost:${PORT}`);
+    console.log(`Swagger UI available at http://localhost:${PORT}/api/docs`);
+  });
+}
 
 module.exports = app;
