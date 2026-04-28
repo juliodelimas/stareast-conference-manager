@@ -1,0 +1,1301 @@
+openapi: 3.0.3
+info:
+  title: STAREast Conference Manager API
+  description: |
+    REST API for the STAREast Conference Manager application.
+
+    ## Roles
+    - **admin** – Full access. Pre-seeded. Can manage users and talks.
+    - **speaker** – Can view own talks and ratings. Profile is public.
+    - **attendee** – Can self-register. Can manage their roadmap and submit ratings.
+
+    ## Seed accounts
+    | Role     | Email                   | Password     |
+    |----------|-------------------------|--------------|
+    | admin    | admin@stareast.com      | admin123     |
+    | speaker  | jane@stareast.com       | speaker123   |
+    | attendee | john@stareast.com       | attendee123  |
+
+    ## Authentication
+    Use `POST /api/auth/login` to obtain a JWT token, then pass it as:
+    ```
+    Authorization: Bearer <token>
+    ```
+  version: 1.0.0
+  contact:
+    name: STAREast Conference Manager
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+tags:
+  - name: Auth
+    description: Registration, login, logout, and password reset
+  - name: Users
+    description: User profile management and admin user operations
+  - name: Talks
+    description: Conference talk listing, search, and admin management
+  - name: Roadmap
+    description: Personal talk roadmap management
+  - name: Ratings
+    description: Talk ratings and feedback
+  - name: Speakers
+    description: Speaker profiles and their talks
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        name:
+          type: string
+          example: "Jane Speaker"
+        email:
+          type: string
+          format: email
+          example: "jane@stareast.com"
+        role:
+          type: string
+          enum: [admin, speaker, attendee]
+          example: "speaker"
+        bio:
+          type: string
+          nullable: true
+          example: "Testing expert with 10 years of experience."
+        photo:
+          type: string
+          nullable: true
+          example: "https://example.com/photo.jpg"
+        socialLinks:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            twitter: "@janespeaker"
+            linkedin: "linkedin.com/in/janespeaker"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-28T01:10:42.411Z"
+
+    Talk:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+        title:
+          type: string
+          example: "Exploratory Testing Masterclass"
+        description:
+          type: string
+          nullable: true
+          example: "A deep dive into exploratory testing techniques."
+        speakerId:
+          type: string
+          format: uuid
+          nullable: true
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        speaker:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SpeakerSummary'
+        track:
+          type: string
+          nullable: true
+          example: "Testing Fundamentals"
+        room:
+          type: string
+          example: "Hall A"
+        startTime:
+          type: string
+          example: "09:00"
+          description: "HH:MM format"
+        endTime:
+          type: string
+          example: "10:00"
+          description: "HH:MM format"
+        day:
+          type: string
+          format: date
+          example: "2026-05-05"
+        averageRating:
+          type: number
+          format: float
+          nullable: true
+          example: 4.5
+        ratingCount:
+          type: integer
+          example: 12
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-28T01:10:42.411Z"
+
+    SpeakerSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        name:
+          type: string
+          example: "Jane Speaker"
+        photo:
+          type: string
+          nullable: true
+          example: null
+
+    Rating:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "c3d4e5f6-a7b8-9012-cdef-123456789012"
+        userId:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        talkId:
+          type: string
+          format: uuid
+          example: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        comment:
+          type: string
+          nullable: true
+          example: "Absolutely excellent talk!"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-04-28T01:10:42.411Z"
+
+    Conflict:
+      type: object
+      properties:
+        talkA:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+        talkB:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Resource not found"
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Operation completed successfully"
+
+paths:
+
+  # ─── AUTH ────────────────────────────────────────────────────────────────────
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register as a new attendee
+      description: Creates a new user account with the `attendee` role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                  example: "Alice Tester"
+                email:
+                  type: string
+                  format: email
+                  example: "alice@example.com"
+                password:
+                  type: string
+                  minLength: 6
+                  example: "mypassword"
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "name, email, and password are required"
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Email already registered"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and receive a JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "admin@stareast.com"
+                password:
+                  type: string
+                  example: "admin123"
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Missing credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Invalid email or password"
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout (revoke current token)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: "Logged out successfully"
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset own password
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  example: "admin123"
+                newPassword:
+                  type: string
+                  minLength: 6
+                  example: "newSecurePass!"
+      responses:
+        '200':
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: "Password reset successfully"
+        '400':
+          description: Missing fields or password too short
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Current password is incorrect or token invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ─── USERS ───────────────────────────────────────────────────────────────────
+
+  /api/users:
+    get:
+      tags: [Users]
+      summary: List all users (admin only)
+      description: Returns all users. Supports optional `search` (name/email) and `role` query filters.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          description: Filter by name or email (case-insensitive substring match)
+          schema:
+            type: string
+            example: "jane"
+        - name: role
+          in: query
+          description: Filter by role
+          schema:
+            type: string
+            enum: [admin, speaker, attendee]
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  total:
+                    type: integer
+                    example: 3
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden – admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/users/{id}:
+    get:
+      tags: [Users]
+      summary: Get a user by ID (admin or self)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      tags: [Users]
+      summary: Update own profile (name, bio, photo, socialLinks)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: "Jane M. Speaker"
+                bio:
+                  type: string
+                  example: "Updated bio text."
+                photo:
+                  type: string
+                  example: "https://example.com/photo.jpg"
+                socialLinks:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  example:
+                    twitter: "@janem"
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '403':
+          description: Can only update own profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: Promote or demote user role (admin only)
+      description: Change a user's role to `speaker` or `attendee`. Cannot change an admin's role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [speaker, attendee]
+                  example: "speaker"
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid role or trying to change admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ─── TALKS ───────────────────────────────────────────────────────────────────
+
+  /api/talks:
+    get:
+      tags: [Talks]
+      summary: List all talks (public)
+      description: Returns all talks. Supports optional filters by title, speakerId, track, and day.
+      parameters:
+        - name: title
+          in: query
+          description: Filter by title (case-insensitive substring)
+          schema:
+            type: string
+            example: "exploratory"
+        - name: speakerId
+          in: query
+          description: Filter by speaker ID
+          schema:
+            type: string
+            format: uuid
+        - name: track
+          in: query
+          description: Filter by track (case-insensitive substring)
+          schema:
+            type: string
+            example: "automation"
+        - name: day
+          in: query
+          description: Filter by day (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+            example: "2026-05-05"
+      responses:
+        '200':
+          description: List of talks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Talk'
+                  total:
+                    type: integer
+                    example: 2
+
+    post:
+      tags: [Talks]
+      summary: Create a new talk (admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, day, startTime, endTime, room]
+              properties:
+                title:
+                  type: string
+                  example: "Performance Testing at Scale"
+                description:
+                  type: string
+                  example: "Techniques for load and stress testing large systems."
+                speakerId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  example: null
+                track:
+                  type: string
+                  example: "Performance"
+                room:
+                  type: string
+                  example: "Hall C"
+                startTime:
+                  type: string
+                  example: "14:00"
+                endTime:
+                  type: string
+                  example: "15:00"
+                day:
+                  type: string
+                  format: date
+                  example: "2026-05-06"
+      responses:
+        '201':
+          description: Talk created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talk:
+                    $ref: '#/components/schemas/Talk'
+        '400':
+          description: Missing required fields or invalid speakerId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/talks/schedule:
+    get:
+      tags: [Talks]
+      summary: Get conference schedule grid (public)
+      description: Returns talks grouped by day and sorted by start time.
+      responses:
+        '200':
+          description: Schedule grid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schedule:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Talk'
+                    example:
+                      "2026-05-05":
+                        - id: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                          title: "Exploratory Testing Masterclass"
+                          startTime: "09:00"
+                          endTime: "10:00"
+                          room: "Hall A"
+
+  /api/talks/{id}:
+    get:
+      tags: [Talks]
+      summary: Get talk detail (public)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Talk detail with speaker info and average rating
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talk:
+                    $ref: '#/components/schemas/Talk'
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      tags: [Talks]
+      summary: Update a talk (admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  example: "Updated Talk Title"
+                description:
+                  type: string
+                  example: "Updated description."
+                speakerId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                track:
+                  type: string
+                  example: "Testing Fundamentals"
+                room:
+                  type: string
+                  example: "Hall D"
+                startTime:
+                  type: string
+                  example: "11:00"
+                endTime:
+                  type: string
+                  example: "12:00"
+                day:
+                  type: string
+                  format: date
+                  example: "2026-05-06"
+      responses:
+        '200':
+          description: Talk updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talk:
+                    $ref: '#/components/schemas/Talk'
+        '400':
+          description: Invalid speakerId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags: [Talks]
+      summary: Delete a talk (admin only)
+      description: Deletes the talk and removes it from all roadmaps and ratings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Talk deleted
+        '403':
+          description: Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/talks/{id}/speaker:
+    patch:
+      tags: [Talks]
+      summary: Assign a speaker to a talk (admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [speakerId]
+              properties:
+                speakerId:
+                  type: string
+                  format: uuid
+                  example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: Speaker assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talk:
+                    $ref: '#/components/schemas/Talk'
+        '400':
+          description: Invalid speakerId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Admin only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/talks/{id}/ratings:
+    post:
+      tags: [Ratings]
+      summary: Submit a rating for a talk (attendee only)
+      description: |
+        Attendees can rate a talk with 1–5 stars and an optional comment.
+        The attendee **must** have the talk saved in their personal roadmap.
+        Each attendee can only rate a talk once.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Talk ID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  example: 4
+                comment:
+                  type: string
+                  nullable: true
+                  example: "Very insightful and well-presented."
+      responses:
+        '201':
+          description: Rating submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rating:
+                    $ref: '#/components/schemas/Rating'
+        '400':
+          description: Invalid stars value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Talk not in roadmap or not an attendee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "You must save this talk to your roadmap before rating it"
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Already rated this talk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "You have already rated this talk"
+
+  # ─── RATINGS ─────────────────────────────────────────────────────────────────
+
+  /api/ratings/{id}:
+    put:
+      tags: [Ratings]
+      summary: Edit own rating (attendee only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Rating ID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stars:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  example: 5
+                comment:
+                  type: string
+                  nullable: true
+                  example: "On reflection, absolutely a 5-star talk!"
+      responses:
+        '200':
+          description: Rating updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rating:
+                    $ref: '#/components/schemas/Rating'
+        '400':
+          description: Invalid stars value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Not own rating or not an attendee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Rating not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      tags: [Ratings]
+      summary: Delete own rating (attendee only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Rating ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Rating deleted
+        '403':
+          description: Not own rating or not an attendee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Rating not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ─── ROADMAP ─────────────────────────────────────────────────────────────────
+
+  /api/roadmap:
+    get:
+      tags: [Roadmap]
+      summary: View personal roadmap
+      description: Returns the authenticated user's saved talks and any scheduling conflicts detected.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Personal roadmap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Talk'
+                  conflicts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Conflict'
+                    description: Pairs of talks that overlap in time on the same day
+                  total:
+                    type: integer
+                    example: 2
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/roadmap/talks/{talkId}:
+    post:
+      tags: [Roadmap]
+      summary: Add a talk to personal roadmap
+      description: Saves a talk to the authenticated user's roadmap. Returns updated roadmap with conflict detection.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: talkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Talk added to roadmap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Talk added to roadmap"
+                  talks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Talk'
+                  conflicts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Conflict'
+        '404':
+          description: Talk not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Talk already in roadmap
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Talk already in your roadmap"
+
+    delete:
+      tags: [Roadmap]
+      summary: Remove a talk from personal roadmap
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: talkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Talk removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: "Talk removed from roadmap"
+        '404':
+          description: Talk not in roadmap
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Talk not found in your roadmap"
+
+  # ─── SPEAKERS ────────────────────────────────────────────────────────────────
+
+  /api/speakers/{id}:
+    get:
+      tags: [Speakers]
+      summary: Get speaker public profile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Speaker profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  speaker:
+                    $ref: '#/components/schemas/User'
+        '404':
+          description: Speaker not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/speakers/{id}/talks:
+    get:
+      tags: [Speakers]
+      summary: Get talks assigned to a speaker (public)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Speaker's talks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  talks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Talk'
+                  total:
+                    type: integer
+                    example: 2
+        '404':
+          description: Speaker not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/speakers/{id}/ratings:
+    get:
+      tags: [Speakers]
+      summary: Get ratings received on a speaker's talks (speaker or admin only)
+      description: Returns all ratings for talks assigned to the given speaker, enriched with talk title.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ratings received by speaker
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ratings:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Rating'
+                        - type: object
+                          properties:
+                            talkTitle:
+                              type: string
+                              example: "Exploratory Testing Masterclass"
+                  total:
+                    type: integer
+                    example: 3
+        '403':
+          description: Can only view own ratings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Speaker not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
